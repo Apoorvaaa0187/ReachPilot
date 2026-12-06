@@ -1,0 +1,9 @@
+ReachPilot_Frontend/node_modules/
+ReachPilot_Frontend/backend/node_modules/
+ReachPilot_Frontend/dist/
+ReachPilot_Frontend/backend/dist/
+ReachPilot_Frontend/.env
+ReachPilot_Frontend/backend/.env
+ReachPilot_Frontend/**/uploads/
+*.log
+*.tsbuildinfo

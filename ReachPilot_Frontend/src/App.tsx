@@ -1,0 +1,2 @@
+import { useState } from 'react'; import type { Page } from './types'; import LandingPage from './pages/LandingPage'; import AuthPage from './pages/AuthPage'; import WorkspacePage from './pages/WorkspacePage';
+export default function App(){const [page,setPage]=useState<Page>('home');const go=(next:Page)=>{setPage(next);window.scrollTo({top:0,behavior:'smooth'});};if(page==='home')return <LandingPage go={go}/>;if(page==='signup'||page==='login')return <AuthPage go={go} mode={page}/>;return <WorkspacePage page={page} go={go}/>;}

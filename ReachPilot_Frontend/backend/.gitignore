@@ -1,0 +1,13 @@
+@"
+node_modules/
+**/node_modules/
+.env
+**/.env
+dist/
+**/dist/
+build/
+**/build/
+uploads/
+**/uploads/
+*.log
+"@ | Set-Content .gitignore
