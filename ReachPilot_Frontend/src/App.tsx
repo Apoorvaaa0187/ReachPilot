@@ -37,11 +37,12 @@ export default function App() {
         const savedPage = localStorage.getItem("rp-page") as Page | null;
 
         const validPages: Page[] = [
-          "profile",
-          "discover",
-          "studio",
-          "tracker"
-        ];
+  "profile",
+  "discover",
+  "startups",
+  "studio",
+  "tracker"
+];
 
         setPage(
           savedPage && validPages.includes(savedPage)

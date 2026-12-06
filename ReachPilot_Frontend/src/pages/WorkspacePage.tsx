@@ -17,7 +17,7 @@ import ProfilePage from './ProfilePage';
 import DiscoverPage from './DiscoverPage';
 import StudioPage from './StudioPage';
 import TrackerPage from './TrackerPage';
-
+import StartupDiscoveryPage from './StartupDiscoveryPage';
 export default function WorkspacePage({
   page,
   go
@@ -79,6 +79,9 @@ export default function WorkspacePage({
         </div>
 
         <div className="work-content">
+            {page === 'startups' && (
+  <StartupDiscoveryPage notify={notify} />
+)}
           <div className="verify-banner">
             {verified
               ? 'Your email is verified. AI matching and test sending are unlocked.'
