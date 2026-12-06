@@ -9,6 +9,7 @@ const authRoutes = require("./routes/authRoutes");
 const profileRoutes = require("./routes/profileRoutes");
 const founderRoutes = require("./routes/founderRoutes");
 const outreachRoutes = require("./routes/outreachRoutes");
+const startupRoutes = require("./routes/startupRoutes");
 // Load environment variables
 dotenv.config({ path: path.join(__dirname, ".env") });
 
@@ -26,6 +27,7 @@ app.use("/api/outreach", outreachRoutes);
 // AUTHENTICATION ROUTES
 app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/startups", startupRoutes);
 // HOME ROUTE
 app.get("/", (req, res) => {
   res.status(200).json({
