@@ -5,7 +5,7 @@ export async function apiRequest(
   endpoint: string,
   options: RequestInit = {}
 ) {
-  const token = sessionStorage.getItem("rp-token");
+  const token = localStorage.getItem("rp-token");
 
   const response = await fetch(`${API_URL}${endpoint}`, {
     ...options,

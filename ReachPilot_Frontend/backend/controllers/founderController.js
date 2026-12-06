@@ -2,17 +2,56 @@
 const Founder = require("../models/Founder");
 const Profile = require("../models/Profile");
 
+// Normalize text for consistent matching
+const normalize = (value = "") =>
+  String(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9+#. ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const toArray = (values) =>
+  (Array.isArray(values) ? values : [])
+    .map(normalize)
+    .filter(Boolean);
+
+// Check whether two terms are meaningfully related
+const isRelated = (a, b) => {
+  if (!a || !b) return false;
+
+  if (a === b) return true;
+
+  // Avoid matching very short words
+  if (Math.min(a.length, b.length) < 4) return false;
+
+  return a.includes(b) || b.includes(a);
+};
+
+const getOverlap = (userValues, founderValues) => {
+  const matched = founderValues.filter(founderValue =>
+    userValues.some(userValue =>
+      isRelated(userValue, founderValue)
+    )
+  );
+
+  return [...new Set(matched)];
+};
+
 // Get all founders
 const getFounders = async (req, res) => {
   try {
     const founders = await Founder.find().sort({ createdAt: -1 });
+
     res.json({ success: true, founders });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
   }
 };
 
-// Rank founders against the authenticated user's profile
+// Rank founders against authenticated user's profile
 const getMatches = async (req, res) => {
   try {
     const profile = await Profile.findOne({ user: req.user._id });
@@ -26,43 +65,102 @@ const getMatches = async (req, res) => {
 
     const founders = await Founder.find();
 
-    const userSkills = (profile.skills || []).map(s => s.toLowerCase());
-    const userInterests = (profile.interests || []).map(s => s.toLowerCase());
-    const userEducation = (profile.education || [])
-      .map(e => `${e.degree || ""} ${e.field || ""}`.toLowerCase());
+    const userSkills = toArray(profile.skills);
+    const userInterests = toArray(profile.interests);
+
+    const userEducation = toArray(
+      (profile.education || []).flatMap(e => [
+        e.degree,
+        e.field,
+        e.institution
+      ])
+    );
+
+    const userExperience = toArray(profile.experience);
 
     const matches = founders.map(founder => {
-      const founderSkills = (founder.skills || []).map(s => s.toLowerCase());
-      const founderInterests = (founder.interests || []).map(s => s.toLowerCase());
+      const founderSkills = toArray(founder.skills);
+      const founderInterests = toArray(founder.interests);
+      const founderIndustry = normalize(founder.industry);
+      const founderDescription = normalize(founder.description);
+      const founderRole = normalize(founder.designation);
 
-      const matchedSkills = founderSkills.filter(s =>
-        userSkills.some(us => us.includes(s) || s.includes(us))
+      const matchedSkills = getOverlap(userSkills, founderSkills);
+
+      const matchedInterests = getOverlap(
+        userInterests,
+        [...founderInterests, founderIndustry]
       );
 
-      const matchedInterests = founderInterests.filter(i =>
-        userInterests.some(ui => ui.includes(i) || i.includes(ui))
+      const matchedEducation = userEducation.filter(education =>
+        [founderIndustry, founderDescription, founderRole]
+          .some(value => isRelated(education, value))
       );
 
-      const educationMatch = userEducation.some(e =>
-        e.includes("computer science") || e.includes("engineering")
+      const matchedExperience = userExperience.filter(experience =>
+        [founderIndustry, founderDescription, founderRole]
+          .some(value => isRelated(experience, value))
       );
 
-      const score = Math.min(
-        100,
-        matchedSkills.length * 15 +
-        matchedInterests.length * 20 +
-        (educationMatch ? 10 : 0)
-      );
+      const skillScore = founderSkills.length
+        ? (matchedSkills.length / founderSkills.length) * 50
+        : 0;
+
+      const interestScore = (founderInterests.length || founderIndustry)
+        ? (
+            matchedInterests.length /
+            (founderInterests.length + (founderIndustry ? 1 : 0))
+          ) * 25
+        : 0;
+
+      const educationScore = founderIndustry
+        ? (matchedEducation.length > 0 ? 15 : 0)
+        : 0;
+
+      const experienceScore = founderIndustry
+        ? (matchedExperience.length > 0 ? 10 : 0)
+        : 0;
+
+      const availableWeight =
+        (founderSkills.length ? 50 : 0) +
+        (founderInterests.length || founderIndustry ? 25 : 0) +
+        (founderIndustry ? 15 : 0) +
+        (founderIndustry ? 10 : 0);
+
+      const rawScore =
+        skillScore +
+        interestScore +
+        educationScore +
+        experienceScore;
+
+      const score = availableWeight
+        ? Math.round((rawScore / availableWeight) * 100)
+        : 0;
 
       const reasons = [];
+
       if (matchedSkills.length) {
-        reasons.push(`Relevant skills: ${matchedSkills.join(", ")}`);
+        reasons.push(
+          `Skill overlap: ${matchedSkills.join(", ")}`
+        );
       }
+
       if (matchedInterests.length) {
-        reasons.push(`Shared interests: ${matchedInterests.join(", ")}`);
+        reasons.push(
+          `Relevant interests: ${matchedInterests.join(", ")}`
+        );
       }
-      if (educationMatch) {
-        reasons.push("Your educational background is relevant");
+
+      if (matchedEducation.length) {
+        reasons.push("Your education has relevant keywords");
+      }
+
+      if (matchedExperience.length) {
+        reasons.push("Your experience has relevant keywords");
+      }
+
+      if (!reasons.length) {
+        reasons.push("No strong profile overlap identified yet");
       }
 
       return {
@@ -76,9 +174,15 @@ const getMatches = async (req, res) => {
 
     matches.sort((a, b) => b.score - a.score);
 
-    res.json({ success: true, matches });
+    res.json({
+      success: true,
+      matches
+    });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
   }
 };
 

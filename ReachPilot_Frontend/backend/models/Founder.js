@@ -57,7 +57,39 @@ const founderSchema = new mongoose.Schema(
     source: {
       type: String,
       default: "Demo dataset"
-    }
+    },
+    sourceUrl: {
+  type: String,
+  default: ""
+},
+sourceType: {
+  type: String,
+  enum: [
+    "official_company",
+    "government_portal",
+    "accelerator",
+    "licensed_dataset",
+    "user_submitted",
+    "demo"
+  ],
+  default: "demo"
+},
+lastVerifiedAt: {
+  type: Date,
+  default: null
+},
+emailSourceUrl: {
+  type: String,
+  default: ""
+},
+emailVerifiedAt: {
+  type: Date,
+  default: null
+},
+emailVerificationMethod: {
+  type: String,
+  default: ""
+}
   },
   { timestamps: true }
 );

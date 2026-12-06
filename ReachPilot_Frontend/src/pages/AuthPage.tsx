@@ -36,7 +36,7 @@ export default function AuthPage({
         }
       );
 
-      sessionStorage.setItem("rp-token", data.token);
+      localStorage.setItem("rp-token", data.token);
       localStorage.setItem(
         "rp-user",
         JSON.stringify(data.user)
