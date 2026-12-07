@@ -82,6 +82,8 @@ An industry result is labeled as inferred and explains that it is based on the c
 
 Match results return score and max score, `matchType`, matched documented dimensions, industry matches, evidence, per-dimension score breakdown, and profile/founder data coverage and missing fields. They sort by score descending, founder data coverage descending, and founder name ascending. A low score may mean little overlap, missing information, or both. Coverage is shown to help interpret that uncertainty; the score is not normalized to data coverage and is not an empirically calibrated probability of a successful introduction.
 
+The Discover Founders page also offers an optional semantic sort. It uses Transformers.js with the local `Xenova/all-MiniLM-L6-v2` sentence embedding model to embed the saved profile text and only the fields present in founder records. Cosine similarity reorders the same result set and is returned separately as `semanticSimilarity`; it does not change or add points to the fixed evidence score. Similarity is a relative text signal, not a probability or a validated prediction. The first semantic request downloads model weights and therefore needs network access; subsequent inference is local and requires no inference API key. The normal evidence-score sort does not load the model.
+
 The `startupName`, `industry`, and `designation` filters narrow the founder records before ranking. A supplied startup name is an anchored, case-insensitive normalized exact match, not a partial association.
 
 ## 5. Email discovery and verification

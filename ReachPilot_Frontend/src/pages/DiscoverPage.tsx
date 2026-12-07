@@ -34,6 +34,7 @@ type Match = {
   designation: string;
   score: number;
   maxScore: number;
+  semanticSimilarity?: number;
   matchType: 'mixed' | 'documented' | 'inferred' | 'no_match' | 'unavailable';
   matchedSkills: Evidence[];
   matchedInterests: Evidence[];
@@ -135,6 +136,7 @@ export default function DiscoverPage({
   const [query, setQuery] = useState('');
   const [industry, setIndustry] = useState('All industries');
   const [designation, setDesignation] = useState('All designations');
+  const [sortMode, setSortMode] = useState<'score' | 'semantic'>('score');
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -155,6 +157,7 @@ export default function DiscoverPage({
     try {
       const params = new URLSearchParams();
       if (startupFilter) params.set('startupName', startupFilter);
+      if (sortMode === 'semantic') params.set('sort', 'semantic');
       const queryString = params.toString();
       const data = await apiRequest(`/founders/matches${queryString ? `?${queryString}` : ''}`);
       setMatches((data.matches || []).map((item: ApiMatch) => displayFounder(item)));
@@ -165,7 +168,7 @@ export default function DiscoverPage({
     } finally {
       setLoading(false);
     }
-  }, [profileSaved, startupFilter, notify]);
+  }, [profileSaved, startupFilter, sortMode, notify]);
 
   useEffect(() => {
     loadMatches();
@@ -249,14 +252,19 @@ export default function DiscoverPage({
         <select aria-label="Filter by designation" value={designation} onChange={event => setDesignation(event.target.value)}>
           {designations.map(value => <option key={value}>{value}</option>)}
         </select>
+        <select aria-label="Sort founders by" value={sortMode} onChange={event => setSortMode(event.target.value as 'score' | 'semantic')}>
+          <option value="score">Sort by evidence score</option>
+          <option value="semantic">Sort by semantic similarity</option>
+        </select>
         <span className="result-count">{filtered.length} of {matches.length} founders</span>
       </div>
 
       <div className="match-scoring-note">
         Scores use a fixed 100-point scale: skills 35, interests 20, education 15, experience 20, inferred industry relevance 10. Missing data receives no points. Industry matches are company-level inferences, not founder qualifications.
+        {sortMode === 'semantic' && ' Semantic similarity is a separate relative ranking signal, not a probability or a change to the evidence score. The local model downloads on first use; no API key is needed.'}
       </div>
 
-      {loading && <div className="empty-state" role="status">Finding relevant founders...</div>}
+      {loading && <div className="empty-state" role="status">{sortMode === 'semantic' ? 'Loading the local model and ranking founders...' : 'Finding relevant founders...'}</div>}
       {!loading && error && (
         <div className="empty-panel" role="alert">
           <h2>Matches could not be loaded</h2>
@@ -279,6 +287,11 @@ export default function DiscoverPage({
                     </div>
                     <span className={`match-type match-type-${match.matchType}`}>{humanize(match.matchType)}</span>
                   </div>
+                  {match.semanticSimilarity !== undefined && (
+                    <p className="semantic-similarity" aria-label={`Semantic similarity ${(match.semanticSimilarity * 100).toFixed(1)} percent`}>
+                      Semantic similarity <strong>{(match.semanticSimilarity * 100).toFixed(1)}%</strong> <span>relative signal · not a probability</span>
+                    </p>
+                  )}
                   <div className="match-score-track" aria-label={`${match.score} out of 100 points`}>
                     <span style={{ width: `${Math.min(100, Math.max(0, match.score))}%` }} />
                   </div>

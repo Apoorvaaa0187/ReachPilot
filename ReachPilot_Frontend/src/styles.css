@@ -286,7 +286,7 @@
 .tracker-row .tracker-delete{color:#9a6268;padding:7px;border-radius:4px}.tracker-row .tracker-delete:hover:not(:disabled){background:#f6e9e8;color:#793d45}.tracker-row .tracker-delete:disabled{opacity:.5;cursor:wait}
 
 /* Founder discovery evidence and coverage */
-.discover-filters{display:grid;grid-template-columns:minmax(220px,1fr) minmax(145px,190px) minmax(145px,190px);gap:10px;align-items:center;margin:14px 0 8px}
+.discover-filters{display:grid;grid-template-columns:minmax(220px,1fr) repeat(3,minmax(145px,190px)) auto;gap:10px;align-items:center;margin:14px 0 8px}
 .discover-filters .search-input{min-width:0}
 .discover-filters select{height:39px;min-width:0;border:1px solid #d5d8d3;background:#fffefa;padding:0 10px;font-size:11px;color:#68757c}
 .discover-filters .result-count{grid-column:auto}
@@ -307,6 +307,9 @@
 .match-score-label,.match-coverage-grid span{font-size:8px;letter-spacing:1.3px;color:#7d898b}
 .match-score-row strong{font-size:25px;color:#405f75}
 .match-score-row strong small{font-size:12px;color:#879194}
+.semantic-similarity{display:flex;align-items:baseline;gap:7px;margin:10px 0;padding:8px 10px;background:#f2f4f1;color:#64736e;font-size:11px}
+.semantic-similarity strong{color:#405f75;font-size:14px}
+.semantic-similarity span{color:#879194;font-size:10px}
 .match-type{font-size:9px;border-radius:12px;padding:5px 9px;background:#edf0eb;color:#64776d;text-transform:capitalize}
 .match-type-inferred{background:#f3eee4;color:#8a724e}
 .match-type-no_match,.match-type-unavailable{background:#f1efed;color:#797a76}

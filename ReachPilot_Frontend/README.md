@@ -12,6 +12,7 @@ Finding relevant founders, understanding why a connection may be useful, and org
 - Saved profile fields for headline, education, skills, interests, and experience.
 - PDF resume text extraction into reviewable suggestions. Suggestions are not saved into profile fields until the user reviews and saves them. The parser does not perform OCR on scanned PDFs.
 - Founder discovery against the separate MongoDB `Founder` collection, with documented profile matches and inferred company-industry relevance returned separately.
+- Optional semantic similarity sorting using local Transformers.js embeddings; the fixed evidence score remains separate and unchanged.
 - Startup search over the separate `Startup` collection, with exact-name results prioritized, case-insensitive escaped search, filters, counts, and pagination.
 - Find Founders for a selected startup record, with normalized exact company-name association.
 - Editable personalized email drafts linked to a founder and saved outreach record. No email is sent.
@@ -28,6 +29,7 @@ Finding relevant founders, understanding why a connection may be useful, and org
 | Persistence | MongoDB through Mongoose; `User`, `Profile`, `Startup`, `Founder`, and `Outreach` models |
 | Authentication | bcryptjs password hashing and JWT bearer tokens |
 | Resume handling | Multer PDF upload and `pdf-parse` text extraction; upload limit 5 MB |
+| Semantic ranking | Transformers.js with the local `Xenova/all-MiniLM-L6-v2` ONNX sentence embedding model; weights download on the first semantic sort, with no inference API key |
 | Dataset import | `csv-parser` for startup CSV and founder CSV; `hyparquet` tools are used by the optional Parquet-to-CSV converter |
 | Draft generation | Deterministic JavaScript templates using saved profile and founder fields; no generative AI integration |
 
@@ -112,6 +114,10 @@ Use placeholders only in documentation and keep real secrets in ignored local en
 
 The committed `backend/.env.example` contains the backend placeholders. `VITE_API_URL` is read by Vite at build/dev time; do not put credentials or server secrets in a `VITE_` variable because frontend variables are exposed to the browser.
 
+### Semantic search setup
+
+The semantic model is not downloaded during `npm install`. After starting the backend, the first request using semantic sorting downloads the model weights to the Transformers.js cache; allow the backend network access for that initial request. Later semantic searches run locally and do not need an inference API key. If the model cannot be downloaded or loaded, the API returns an error and the ordinary evidence-score sort remains available. To avoid the first-download delay during a demo, open **Discover Founders** once and select **Semantic similarity** while the backend has network access.
+
 ### MongoDB setup
 
 Create a database and database user in MongoDB, and allow the development machine to connect through the database network rules. Copy the provider-issued connection URI into `MONGODB_URI` in `backend/.env`, replacing the placeholders locally. Keep credentials out of source control. The server logs a missing URI and can start without a database, but database-backed routes will not work until MongoDB is configured and connected.
@@ -129,7 +135,7 @@ All routes are mounted under `/api`. Protected routes require `Authorization: Be
 | `PUT` | `/profile` | Protected | Create/update profile fields |
 | `POST` | `/profile/resume` | Protected | Upload PDF field `resume`; returns extraction suggestions, does not auto-merge them into profile fields |
 | `GET` | `/founders` | Public | List founder records |
-| `GET` | `/founders/matches` | Protected | Rank founders against the current user's saved profile; optional `startupName`, `industry`, `designation` filters |
+| `GET` | `/founders/matches` | Protected | Rank founders against the current user's saved profile; optional `startupName`, `industry`, `designation`; `sort=semantic` enables local embedding similarity ordering |
 | `POST` | `/founders/import` | Protected | Import CSV field `file`; syntax validation is not source/fact verification |
 | `GET` | `/startups` | Public | Search/filter startup records; supports `q`, `state`, `city`, `industry`, `sector`, `stage`, `page`, `limit` |
 | `GET` | `/startups/filters` | Public | Return available state/industry/sector/stage filter values |
@@ -162,7 +168,7 @@ Matching is deterministic and compares the user's saved profile with fields actu
 | Experience | 20 | Documented profile experience matched to documented founder experience |
 | Industry relevance | 10 | Inferred from the founder record's company industry and profile skill/interest signals |
 
-Within each available dimension, points are proportional to matching user profile items and rounded to an integer. The fixed weights are never redistributed when information is absent. Missing founder/profile fields contribute zero and appear in data-coverage metadata; consequently, a low score can reflect missing data as well as low overlap and should be read with coverage. Documented matches and inferred industry relevance are separate in the response. Industry matching includes Fintech, E-commerce, SaaS, HealthTech, EdTech, Logistics, and additional coded categories. Aliases include JS/JavaScript, Node/Node.js, React/React.js, frontend/front-end, and e-commerce/ecommerce. Results sort by score, then founder data coverage, then name. The method is a transparent heuristic, not a validated prediction of likely collaboration.
+Within each available dimension, points are proportional to matching user profile items and rounded to an integer. The fixed weights are never redistributed when information is absent. Missing founder/profile fields contribute zero and appear in data-coverage metadata; consequently, a low score can reflect missing data as well as low overlap and should be read with coverage. Documented matches and inferred industry relevance are separate in the response. Industry matching includes Fintech, E-commerce, SaaS, HealthTech, EdTech, Logistics, and additional coded categories. Aliases include JS/JavaScript, Node/Node.js, React/React.js, frontend/front-end, and e-commerce/ecommerce. By default, results sort by evidence score, then founder data coverage, then name. In **Discover Founders**, choose **Semantic similarity** to reorder the same results using cosine similarity between the saved profile text and documented founder fields. The API supports the same option with `GET /api/founders/matches?sort=semantic`. It returns a separate `semanticSimilarity` value; this is a relative text-similarity signal, not a probability, and it does not alter the 100-point evidence score. The first semantic request downloads model weights; semantic sorting needs network access once for that download, but no inference API key. The model runs on the backend. Neither score is a validated prediction of likely collaboration.
 
 ## Email discovery and verification
 
