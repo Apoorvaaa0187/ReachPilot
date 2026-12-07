@@ -282,3 +282,6 @@
 .founder-links a:hover {
   text-decoration: underline;
 }
+
+.tracker-row .tracker-delete{color:#9a6268;padding:7px;border-radius:4px}.tracker-row .tracker-delete:hover:not(:disabled){background:#f6e9e8;color:#793d45}.tracker-row .tracker-delete:disabled{opacity:.5;cursor:wait}
+
