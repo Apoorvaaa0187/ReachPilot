@@ -67,6 +67,21 @@ export default function TrackerPage({
     }
   };
 
+  const deleteOutreach = async (record: Outreach) => {
+    const name = founderName(record);
+    if (!window.confirm(`Delete this outreach record for ${name}? This cannot be undone.`)) return;
+
+    setUpdating(record._id);
+    try {
+      await apiRequest(`/outreach/${record._id}`, { method: 'DELETE' });
+      setRecords(old => old.filter(item => item._id !== record._id));
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Could not delete outreach');
+    } finally {
+      setUpdating('');
+    }
+  };
+
   const founderName = (record: Outreach) =>
     record.founder?.founderName ||
     record.founder?.name ||
@@ -143,6 +158,17 @@ export default function TrackerPage({
                 <option value="replied">Replied</option>
                 <option value="no-response">No Response</option>
               </select>
+
+              <button
+                type="button"
+                className="tracker-delete"
+                aria-label={`Delete outreach for ${founderName(record)}`}
+                title="Delete outreach"
+                disabled={updating === record._id}
+                onClick={() => deleteOutreach(record)}
+              >
+                <Trash2 size={16} />
+              </button>
             </div>
           ))}
         </div>
