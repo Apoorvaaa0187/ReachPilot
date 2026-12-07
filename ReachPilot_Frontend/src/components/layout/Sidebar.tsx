@@ -12,7 +12,7 @@ const links: [Page, string, ReactNode][] = [
   ['tracker', 'Outreach tracker', <ChartNoAxesColumnIncreasing />]
 ];
 
-export default function Sidebar({ page, go }: { page: Page; go: (p: Page) => void }) {
+export default function Sidebar({ page, go, onLogout }: { page: Page; go: (p: Page) => void; onLogout: () => void }) {
   return (
     <aside className="sidebar">
       <Brand onClick={() => go('home')} />
@@ -29,7 +29,7 @@ export default function Sidebar({ page, go }: { page: Page; go: (p: Page) => voi
         <b>Better connections start with your story.</b>
         <button onClick={() => go('profile')}>Complete your profile ↗</button>
       </div>
-      <button className="logout" onClick={() => go('home')}>
+      <button className="logout" onClick={onLogout}>
         <LogOut size={15} /> Log out
       </button>
     </aside>

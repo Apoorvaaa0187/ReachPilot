@@ -20,7 +20,8 @@ const profileSchema = new mongoose.Schema(
         institution: String,
         degree: String,
         field: String,
-        graduationYear: Number
+        graduationYear: Number,
+        details: String
       }
     ],
 

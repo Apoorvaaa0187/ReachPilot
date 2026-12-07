@@ -37,6 +37,15 @@ const founderSchema = new mongoose.Schema(
       type: [String],
       default: []
     },
+    // Optional founder-specific details. Older records remain valid and score as missing.
+    education: {
+      type: [String],
+      default: []
+    },
+    experience: {
+      type: [String],
+      default: []
+    },
     linkedinUrl: {
       type: String,
       default: ""
@@ -51,7 +60,7 @@ const founderSchema = new mongoose.Schema(
     },
     emailStatus: {
       type: String,
-      enum: ["unknown", "unverified", "verified"],
+      enum: ["unknown", "unverified", "provider_reported", "verified"],
       default: "unknown"
     },
     source: {

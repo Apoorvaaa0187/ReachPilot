@@ -28,6 +28,7 @@ app.use("/api/outreach", outreachRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/startups", startupRoutes);
+app.use("/api", (_req, res) => res.status(404).json({ success: false, message: "API route not found." }));
 // HOME ROUTE
 app.get("/", (req, res) => {
   res.status(200).json({

@@ -22,7 +22,7 @@ export type Founder = {
 
   // Contact and source transparency
   email?: string;
-  emailStatus?: 'unknown' | 'unverified' | 'verified';
+  emailStatus?: 'unknown' | 'unverified' | 'provider_reported' | 'verified';
   linkedinUrl?: string;
   website?: string;
   source?: string;

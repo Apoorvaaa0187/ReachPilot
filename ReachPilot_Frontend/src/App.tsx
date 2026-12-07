@@ -50,8 +50,6 @@ export default function App() {
             : "profile"
         );
       } catch (error) {
-        console.error("Session restoration failed:", error);
-
         localStorage.removeItem("rp-token");
         localStorage.removeItem("rp-user");
         localStorage.removeItem("rp-page");
@@ -82,5 +80,10 @@ export default function App() {
     return <AuthPage go={go} mode={page} />;
   }
 
-  return <WorkspacePage page={page} go={go} />;
+    return <WorkspacePage page={page} go={go} onLogout={() => {
+      localStorage.removeItem("rp-token");
+      localStorage.removeItem("rp-user");
+      localStorage.removeItem("rp-page");
+      setPage("home");
+    }} />;
 }

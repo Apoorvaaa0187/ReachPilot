@@ -10,6 +10,7 @@ export default function FounderCard({
   onClick: () => void;
 }) {
   const emailLabel = {
+    provider_reported: 'Email result reported',
     verified: 'Email verified',
     unverified: 'Email unverified',
     unknown: 'Email unavailable'

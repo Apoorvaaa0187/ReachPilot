@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -20,15 +20,17 @@ import TrackerPage from './TrackerPage';
 import StartupDiscoveryPage from './StartupDiscoveryPage';
 export default function WorkspacePage({
   page,
-  go
+  go,
+  onLogout
 }: {
   page: Page;
   go: (p: Page) => void;
+  onLogout: () => void;
 }) {
-  const [verified, setVerified] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [selected, setSelected] = useState<Founder | null>(null);
-  const [sent, setSent] = useState<string[]>([]);
+  const [discoveryStartup, setDiscoveryStartup] = useState('');
+  const [studioDraftId, setStudioDraftId] = useState('');
   const [toast, setToast] = useState('');
 
   useEffect(() => {
@@ -42,8 +44,6 @@ export default function WorkspacePage({
           setProfileSaved(!!data.profile);
         }
       } catch (error) {
-        console.error('Failed to load saved profile:', error);
-
         if (active) {
           setProfileSaved(false);
         }
@@ -57,18 +57,22 @@ export default function WorkspacePage({
     };
   }, []);
 
-  const notify = (message: string) => {
+  const notify = useCallback((message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(''), 2600);
-  };
+  }, []);
 
-  const user = JSON.parse(
-    localStorage.getItem('rp-user') || '{"name":"Builder"}'
-  );
+  let user = { name: 'Your account' };
+  try {
+    const storedUser = localStorage.getItem('rp-user');
+    if (storedUser) user = { ...user, ...JSON.parse(storedUser) };
+  } catch {
+    localStorage.removeItem('rp-user');
+  }
 
   return (
     <div className="workspace">
-      <Sidebar page={page} go={go} />
+      <Sidebar page={page} go={go} onLogout={onLogout} />
 
       <main className="work-main">
         <div className="work-top">
@@ -80,34 +84,20 @@ export default function WorkspacePage({
 
         <div className="work-content">
             {page === 'startups' && (
-  <StartupDiscoveryPage notify={notify} />
+  <StartupDiscoveryPage
+    notify={notify}
+    onViewFounders={startupName => {
+      setDiscoveryStartup(startupName);
+      go('discover');
+    }}
+  />
 )}
           <div className="verify-banner">
-            {verified
-              ? 'Your email is verified. AI matching and test sending are unlocked.'
-              : 'Verify your email to unlock AI analysis, matching and test sending.'}
-
-            <button
-              onClick={() =>
-                notify('Verification email is not connected in this demo.')
-              }
-            >
-              Resend link
-            </button>
-
-            <button
-              onClick={() => {
-                setVerified(true);
-                notify('Demo email marked as verified.');
-              }}
-            >
-              I've verified
-            </button>
+            Email verification and email sending are not connected. Profile editing, discovery and saved drafts are available.
           </div>
 
           {page === 'profile' && (
             <ProfilePage
-              verified={verified}
               notify={notify}
               onSaved={() => setProfileSaved(true)}
             />
@@ -115,9 +105,11 @@ export default function WorkspacePage({
 
           {page === 'discover' && (
             <DiscoverPage
-              onSelect={setSelected}
+              onSelect={founder => { setSelected(founder); setStudioDraftId(''); go('studio'); }}
               profileSaved={profileSaved}
               notify={notify}
+              startupFilter={discoveryStartup}
+              onClearStartupFilter={() => setDiscoveryStartup('')}
             />
           )}
 
@@ -125,19 +117,16 @@ export default function WorkspacePage({
             <StudioPage
               founder={selected}
               onChangeFounder={() => go('discover')}
-              onSent={name => setSent(old => [...old, name])}
               notify={notify}
-              userName={user.name || 'Builder'}
+              userName={user.name || ''}
+              draftId={studioDraftId}
             />
           )}
 
           {page === 'tracker' && (
             <TrackerPage
-              sent={sent}
-              onRemove={index =>
-                setSent(old => old.filter((_, i) => i !== index))
-              }
               go={go}
+              onOpenDraft={id => { setStudioDraftId(id); go('studio'); }}
             />
           )}
         </div>
@@ -183,8 +172,8 @@ export default function WorkspacePage({
               {selected.city}, India
             </p>
 
-            <Button onClick={() => go('studio')}>
-              Create an introduction <ArrowRight size={16} />
+            <Button onClick={() => { setStudioDraftId(''); go('studio'); }}>
+              Review a draft <ArrowRight size={16} />
             </Button>
           </div>
         </div>
