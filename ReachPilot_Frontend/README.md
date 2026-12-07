@@ -125,6 +125,7 @@ Open the Vite URL displayed in your terminal.
 | POST | `/api/outreach/generate` | Generate email draft |
 | GET | `/api/outreach` | Retrieve outreach records |
 | PUT | `/api/outreach/:id` | Update outreach record |
+| DELETE | `/api/outreach/:id` | Delete an outreach record owned by the authenticated user |
 
 Protected endpoints require a valid JWT bearer token.
 
@@ -171,3 +172,4 @@ It does not automatically send emails to founders. Outreach statuses are updated
 ## License
 
 Developed as a project prototype. Add an appropriate open-source license before public distribution.
+
