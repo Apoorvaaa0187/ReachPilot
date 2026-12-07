@@ -1,97 +1,71 @@
-
 const Startup = require("../models/Startup");
 const Founder = require("../models/Founder");
-// Escape special regex characters so search input is treated as text.
-const escapeRegex = (value) =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const {
+  buildStartupQuery,
+  exactStartupNamePattern,
+  filterFoundersForStartup,
+  getStartupPagePlan
+} = require("../services/startupDiscovery");
 
-// GET /api/startups
 const getStartups = async (req, res) => {
   try {
-    const {
-      q = "",
-      state = "",
-      city = "",
-      industry = "",
-      sector = "",
-      stage = "",
-      page = 1,
-      limit = 20
-    } = req.query;
+    const query = buildStartupQuery(req.query);
+    const currentPage = Math.max(1, Number.parseInt(queryValue(req.query.page), 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(queryValue(req.query.limit), 10) || 20));
+    const total = await Startup.countDocuments(query.filter);
+    const exactCount = query.exactFilter
+      ? await Startup.countDocuments(query.exactFilter)
+      : 0;
+    const plan = getStartupPagePlan(currentPage, pageSize, exactCount);
+    const sort = { startupName: 1, _id: 1 };
+    const projection = "startupName website detailUrl country state city industries sectors stages ideaBrief dippNumber listedDate source sourceType datasetSnapshot";
 
-    const currentPage = Math.max(1, Number.parseInt(page, 10) || 1);
-    const pageSize = Math.min(
-      100,
-      Math.max(1, Number.parseInt(limit, 10) || 20)
-    );
+    const exactStartups = plan.exactLimit > 0
+      ? await Startup.find(query.exactFilter)
+          .select(projection)
+          .sort(sort)
+          .skip(plan.exactSkip)
+          .limit(plan.exactLimit)
+          .lean()
+      : [];
 
-    const filter = {};
+    const partialFilter = query.partialFilter || query.filter;
+    const partialStartups = plan.partialLimit > 0
+      ? await Startup.find(partialFilter)
+          .select(projection)
+          .sort(sort)
+          .skip(plan.partialSkip)
+          .limit(plan.partialLimit)
+          .lean()
+      : [];
 
-    if (q.trim()) {
-      const search = new RegExp(escapeRegex(q.trim()), "i");
-      filter.$or = [
-        { startupName: search },
-        { ideaBrief: search },
-        { industries: search },
-        { sectors: search }
-      ];
-    }
+    const startups = [...exactStartups, ...partialStartups];
+    const totalPages = Math.ceil(total / pageSize);
 
-    if (state.trim()) {
-      filter.state = new RegExp(`^${escapeRegex(state.trim())}$`, "i");
-    }
-
-    if (city.trim()) {
-      filter.city = new RegExp(`^${escapeRegex(city.trim())}$`, "i");
-    }
-
-    if (industry.trim()) {
-      filter.industries = new RegExp(escapeRegex(industry.trim()), "i");
-    }
-
-    if (sector.trim()) {
-      filter.sectors = new RegExp(escapeRegex(sector.trim()), "i");
-    }
-
-    if (stage.trim()) {
-      filter.stages = new RegExp(escapeRegex(stage.trim()), "i");
-    }
-
-    const [startups, total] = await Promise.all([
-      Startup.find(filter)
-        .select(
-          "startupName website detailUrl country state city industries sectors stages ideaBrief dippNumber listedDate source sourceType datasetSnapshot"
-        )
-        .sort({ startupName: 1 })
-        .skip((currentPage - 1) * pageSize)
-        .limit(pageSize)
-        .lean(),
-
-      Startup.countDocuments(filter)
-    ]);
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data: startups,
       pagination: {
         total,
         page: currentPage,
         limit: pageSize,
-        totalPages: Math.ceil(total / pageSize),
-        hasNextPage: currentPage * pageSize < total,
+        totalPages,
+        hasNextPage: currentPage < totalPages,
         hasPreviousPage: currentPage > 1
+      },
+      search: {
+        query: query.search || null,
+        exactNameMatches: exactCount
       }
     });
   } catch (error) {
     console.error("Startup search error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Unable to fetch startups"
-    });
+    return res.status(500).json({ success: false, message: "Unable to fetch startups" });
   }
 };
 
-// GET /api/startups/filters
+const queryValue = value => typeof value === "string" ? value : "";
+
 const getStartupFilters = async (req, res) => {
   try {
     const [states, industries, sectors, stages] = await Promise.all([
@@ -101,7 +75,7 @@ const getStartupFilters = async (req, res) => {
       Startup.distinct("stages")
     ]);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data: {
         states: states.filter(Boolean).sort(),
@@ -112,61 +86,36 @@ const getStartupFilters = async (req, res) => {
     });
   } catch (error) {
     console.error("Startup filters error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Unable to fetch startup filters"
-    });
+    return res.status(500).json({ success: false, message: "Unable to fetch startup filters" });
   }
 };
 
-// GET /api/startups/:id
 const getStartupById = async (req, res) => {
   try {
     const startup = await Startup.findById(req.params.id).lean();
-
     if (!startup) {
-      return res.status(404).json({
-        success: false,
-        message: "Startup not found"
-      });
+      return res.status(404).json({ success: false, message: "Startup not found" });
     }
-
-    res.status(200).json({
-      success: true,
-      data: startup
-    });
+    return res.status(200).json({ success: true, data: startup });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: "Invalid startup ID"
-    });
+    return res.status(400).json({ success: false, message: "Invalid startup ID" });
   }
 };
-// Find founders associated with a startup
+
 const getStartupFounders = async (req, res) => {
   try {
-    const startup = await Startup.findById(req.params.id);
-
+    const startup = await Startup.findById(req.params.id).lean();
     if (!startup) {
-      return res.status(404).json({
-        success: false,
-        message: "Startup not found"
-      });
+      return res.status(404).json({ success: false, message: "Startup not found" });
     }
 
-    const escapedName = startup.startupName.replace(
-      /[.*+?^${}()|[\]\\]/g,
-      "\\$&"
-    );
+    const candidates = await Founder.find({
+      startupName: exactStartupNamePattern(startup.startupName)
+    }).lean();
+    // Defensive normalized equality ensures a similar company can never leak into this response.
+    const founders = filterFoundersForStartup(candidates, startup.startupName);
 
-    const founders = await Founder.find({
-      startupName: {
-        $regex: `^${escapedName}$`,
-        $options: "i"
-      }
-    });
-
-    res.json({
+    return res.json({
       success: true,
       startup: startup.startupName,
       count: founders.length,
@@ -175,22 +124,23 @@ const getStartupFounders = async (req, res) => {
         founderName: founder.founderName,
         designation: founder.designation,
         startupName: founder.startupName,
+        industry: founder.industry,
         linkedinUrl: founder.linkedinUrl,
-        email: founder.emailStatus === "verified"
-          ? founder.email
-          : "",
-        emailStatus: founder.emailStatus,
+        email: ["verified", "provider_reported"].includes(founder.emailStatus) ? founder.email : "",
+        emailStatus: founder.emailStatus || "unknown",
+        emailSourceUrl: founder.emailSourceUrl || "",
+        emailVerifiedAt: founder.emailVerifiedAt || null,
+        emailVerificationMethod: founder.emailVerificationMethod || "",
         source: founder.source,
         sourceUrl: founder.sourceUrl
       }))
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    console.error("Startup founder lookup error:", error);
+    return res.status(500).json({ success: false, message: "Unable to fetch founders for this startup" });
   }
 };
+
 module.exports = {
   getStartups,
   getStartupFilters,

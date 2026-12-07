@@ -1,6 +1,7 @@
 
 const express = require("express");
 const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
 
 const {
   getStartups,
@@ -16,7 +17,7 @@ router.get("/filters", getStartupFilters);
 router.get("/", getStartups);
 
 // Get founders associated with a startup
-router.get("/:id/founders", getStartupFounders);
+router.get("/:id/founders", protect, getStartupFounders);
 
 // Get details of a single startup
 router.get("/:id", getStartupById);

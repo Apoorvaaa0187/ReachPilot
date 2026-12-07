@@ -26,7 +26,10 @@ type FounderResult = {
   designation?: string;
   linkedinUrl?: string;
   email?: string;
-  emailStatus?: string;
+  emailStatus?: "unknown" | "unverified" | "provider_reported" | "verified";
+  emailSourceUrl?: string;
+  emailVerifiedAt?: string | null;
+  emailVerificationMethod?: string;
   source?: string;
   sourceUrl?: string;
 };
@@ -53,9 +56,11 @@ const emptyFilters: Filters = {
 };
 
 export default function StartupDiscoveryPage({
-  notify
+  notify,
+  onViewFounders
 }: {
   notify: (message: string) => void;
+  onViewFounders: (startupName: string) => void;
 }) {
   const [startups, setStartups] = useState<Startup[]>([]);
   const [filters, setFilters] = useState<Filters>(emptyFilters);
@@ -68,22 +73,33 @@ export default function StartupDiscoveryPage({
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [filtersLoading, setFiltersLoading] = useState(true);
+  const [filtersError, setFiltersError] = useState("");
+  const [startupError, setStartupError] = useState("");
   const [founderLookups, setFounderLookups] =
     useState<Record<string, FounderLookup>>({});
 
-  useEffect(() => {
-    apiRequest("/startups/filters")
-      .then(data => setFilters(data.data || emptyFilters))
-      .catch(error => {
-        notify(error instanceof Error ? error.message : "Could not load filters");
-      });
-  }, []);
+  const loadFilters = async () => {
+    setFiltersLoading(true);
+    setFiltersError("");
+    try {
+      const data = await apiRequest("/startups/filters");
+      setFilters(data.data || emptyFilters);
+    } catch (error) {
+      setFiltersError(error instanceof Error ? error.message : "Could not load startup filters.");
+    } finally {
+      setFiltersLoading(false);
+    }
+  };
+
+  useEffect(() => { void loadFilters(); }, []);
 
   useEffect(() => {
     let active = true;
 
     const loadStartups = async () => {
       setLoading(true);
+      setStartupError("");
 
       try {
         const params = new URLSearchParams({
@@ -105,7 +121,12 @@ export default function StartupDiscoveryPage({
         setTotalPages(data.pagination?.totalPages || 0);
       } catch (error) {
         if (active) {
-          notify(error instanceof Error ? error.message : "Could not load startups");
+          const message = error instanceof Error ? error.message : "Could not load startups";
+          setStartupError(message);
+          setStartups([]);
+          setTotal(0);
+          setTotalPages(0);
+          notify(message);
         }
       } finally {
         if (active) setLoading(false);
@@ -179,14 +200,14 @@ export default function StartupDiscoveryPage({
 
       <div className="startup-stats">
         <div>
-          <span>DATABASE SIZE</span>
-          <strong>25,492</strong>
-          <small>Startup records imported</small>
+          <span>TOTAL MATCHES</span>
+          <strong>{total.toLocaleString("en-IN")}</strong>
+          <small>Records matching the current search and filters</small>
         </div>
         <div>
-          <span>RESULTS FOUND</span>
-          <strong>{total.toLocaleString("en-IN")}</strong>
-          <small>Matching your filters</small>
+          <span>PAGE</span>
+          <strong>{page} / {totalPages || 1}</strong>
+          <small>{startups.length} records on this page</small>
         </div>
       </div>
 
@@ -201,22 +222,22 @@ export default function StartupDiscoveryPage({
         </div>
 
         <div className="startup-filters">
-          <select value={state} onChange={e => updateFilter(setState, e.target.value)}>
+          <select aria-label="Filter startups by state" value={state} disabled={filtersLoading} onChange={e => updateFilter(setState, e.target.value)}>
             <option value="">All states</option>
             {filters.states.map(item => <option key={item} value={item}>{item}</option>)}
           </select>
 
-          <select value={industry} onChange={e => updateFilter(setIndustry, e.target.value)}>
+          <select aria-label="Filter startups by industry" value={industry} disabled={filtersLoading} onChange={e => updateFilter(setIndustry, e.target.value)}>
             <option value="">All industries</option>
             {filters.industries.map(item => <option key={item} value={item}>{item}</option>)}
           </select>
 
-          <select value={sector} onChange={e => updateFilter(setSector, e.target.value)}>
+          <select aria-label="Filter startups by sector" value={sector} disabled={filtersLoading} onChange={e => updateFilter(setSector, e.target.value)}>
             <option value="">All sectors</option>
             {filters.sectors.map(item => <option key={item} value={item}>{item}</option>)}
           </select>
 
-          <select value={stage} onChange={e => updateFilter(setStage, e.target.value)}>
+          <select aria-label="Filter startups by stage" value={stage} disabled={filtersLoading} onChange={e => updateFilter(setStage, e.target.value)}>
             <option value="">All stages</option>
             {filters.stages.map(item => <option key={item} value={item}>{item}</option>)}
           </select>
@@ -225,12 +246,18 @@ export default function StartupDiscoveryPage({
         <button className="startup-reset" onClick={resetFilters}>
           Clear all filters
         </button>
+        {filtersError && <p className="profile-message error" role="alert">{filtersError} <button type="button" onClick={() => void loadFilters()}>Retry filters</button></p>}
       </div>
 
       {loading ? (
-        <div className="empty-state">Searching the startup database...</div>
+        <div className="empty-state" role="status">Searching the startup database...</div>
+      ) : startupError ? (
+        <div className="empty-panel" role="alert">
+          <h2>Startup search failed</h2>
+          <p>{startupError}</p>
+        </div>
       ) : startups.length === 0 ? (
-        <div className="empty-state">
+        <div className="empty-state" role="status">
           No startups found. Try changing your search or filters.
         </div>
       ) : (
@@ -309,9 +336,25 @@ export default function StartupDiscoveryPage({
                               </a>
                             )}
 
-                            {founder.email && founder.emailStatus === "verified" && (
-                              <p>{founder.email} · Verified</p>
+                            <p className={`startup-email-status startup-email-${founder.emailStatus || "unknown"}`}>
+                              Email: {founder.emailStatus === "verified"
+                                ? "Verified"
+                                : founder.emailStatus === "provider_reported"
+                                  ? "External result recorded"
+                                : founder.emailStatus === "unverified"
+                                  ? "Unverified"
+                                  : "Status unknown"}
+                              {founder.email && ["verified", "provider_reported"].includes(founder.emailStatus || "") ? ` · ${founder.email}` : ""}
+                            </p>
+                            {founder.emailStatus === "provider_reported" && founder.emailVerificationMethod && (
+                              <p className="startup-founder-source">
+                                Verification recorded: {founder.emailVerificationMethod}
+                                {founder.emailVerifiedAt ? ` · ${new Date(founder.emailVerifiedAt).toLocaleDateString()}` : ""}
+                                {founder.emailSourceUrl ? <> · <a href={founder.emailSourceUrl} target="_blank" rel="noreferrer">Email source <ExternalLink size={12} /></a></> : ""}
+                              </p>
                             )}
+
+                            {founder.source && <p className="startup-founder-source">Source: {founder.source}</p>}
 
                             {founder.sourceUrl && (
                               <a href={founder.sourceUrl} target="_blank" rel="noreferrer">
@@ -320,6 +363,15 @@ export default function StartupDiscoveryPage({
                             )}
                           </div>
                         ))
+                      )}
+                      {lookup.founders.length > 0 && (
+                        <button
+                          type="button"
+                          className="startup-view-founders"
+                          onClick={() => onViewFounders(startup.startupName)}
+                        >
+                          View exact-company matches in Discover
+                        </button>
                       )}
                     </div>
                   )}

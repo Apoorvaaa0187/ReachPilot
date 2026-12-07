@@ -27,7 +27,7 @@ const outreachSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["draft", "sent", "replied", "no-response"],
+      enum: ["draft", "sent", "replied", "follow-up", "closed", "no-response"],
       default: "draft"
     },
     sentAt: Date,

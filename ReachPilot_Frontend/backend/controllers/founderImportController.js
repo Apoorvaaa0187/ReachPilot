@@ -92,6 +92,10 @@ const importFounders = async (req, res) => {
       const website = (row.website || "").trim();
       const linkedinUrl = (row.linkedinUrl || "").trim();
       const sourceUrl = (row.sourceUrl || "").trim();
+      const emailSourceUrl = (row.emailSourceUrl || "").trim();
+      const emailVerificationMethod = (row.emailVerificationMethod || "").trim();
+      const requestedEmailStatus = (row.emailStatus || "").trim().toLowerCase();
+      const emailVerifiedAt = (row.emailVerifiedAt || "").trim();
 
       const errors = [];
 
@@ -102,6 +106,10 @@ const importFounders = async (req, res) => {
       if (!isValidUrl(website)) errors.push("Invalid website URL");
       if (!isValidUrl(linkedinUrl)) errors.push("Invalid LinkedIn URL");
       if (!isValidUrl(sourceUrl)) errors.push("Invalid source URL");
+      if (!isValidUrl(emailSourceUrl)) errors.push("Invalid email source URL");
+      if (emailVerifiedAt && Number.isNaN(Date.parse(emailVerifiedAt))) {
+        errors.push("Invalid email verification date");
+      }
 
       if (errors.length) {
         invalidRows.push({ row: rowNumber, errors });
@@ -125,6 +133,17 @@ const importFounders = async (req, res) => {
       const sourceType = allowedSourceTypes.includes(row.sourceType)
         ? row.sourceType
         : "demo";
+      const hasVerificationEvidence = Boolean(
+        email && emailSourceUrl && emailVerificationMethod && emailVerifiedAt
+      );
+      // CSV values report an external verification. ReachPilot does not call
+      // a verifier, so require the email source, method, and date and retain
+      // that provenance for display.
+      const emailStatus = !email
+        ? "unknown"
+        : ["verified", "provider_reported"].includes(requestedEmailStatus) && hasVerificationEvidence
+          ? "provider_reported"
+          : "unverified";
 
       validRecords.push({
         founderName,
@@ -135,17 +154,18 @@ const importFounders = async (req, res) => {
         location: row.location || "India",
         skills: splitList(row.skills),
         interests: splitList(row.interests),
+        education: splitList(row.education),
+        experience: splitList(row.experience),
         website,
         linkedinUrl,
         email,
-        // Imported email addresses are never automatically verified.
-        emailStatus: email ? "unverified" : "unknown",
+        emailStatus,
         source: row.source || "CSV import",
         sourceUrl,
         sourceType,
-        emailSourceUrl: "",
-        emailVerifiedAt: null,
-        emailVerificationMethod: ""
+        emailSourceUrl,
+        emailVerifiedAt: emailStatus === "provider_reported" ? new Date(emailVerifiedAt) : null,
+        emailVerificationMethod: emailStatus === "provider_reported" ? emailVerificationMethod : ""
       });
     });
 
@@ -165,6 +185,7 @@ const importFounders = async (req, res) => {
       summary: {
         totalRows: rows.length,
         imported,
+        reportedVerifiedEmails: validRecords.filter(record => record.emailStatus === "provider_reported").length,
         duplicates: duplicateRows.length,
         invalid: invalidRows.length
       },
@@ -172,11 +193,11 @@ const importFounders = async (req, res) => {
       invalidRows
     });
   } catch (error) {
-    console.error("Founder CSV import error:", error);
+    const isRowLimit = error.message === "CSV cannot contain more than 1,000 rows.";
 
-    return res.status(500).json({
+    return res.status(isRowLimit ? 400 : 500).json({
       success: false,
-      message: error.message || "CSV import failed."
+      message: isRowLimit ? error.message : "CSV import failed. Please check the file and try again."
     });
   }
 };

@@ -17,7 +17,7 @@ export default function AuthPage({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
   const signup = mode === "signup";
@@ -25,7 +25,7 @@ export default function AuthPage({
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
-    setNotice("");
+    setNotice(null);
 
     try {
       const data = await apiRequest(
@@ -42,13 +42,11 @@ export default function AuthPage({
         JSON.stringify(data.user)
       );
 
-      setNotice(signup ? "Account created!" : "Welcome back!");
+      setNotice({ type: 'success', message: signup ? "Account created!" : "Welcome back!" });
 
       setTimeout(() => go("profile"), 400);
     } catch (error) {
-      setNotice(
-        error instanceof Error ? error.message : "Authentication failed"
-      );
+      setNotice({ type: 'error', message: error instanceof Error ? error.message : "Authentication failed" });
     } finally {
       setLoading(false);
     }
@@ -114,8 +112,8 @@ export default function AuthPage({
         </form>
 
         {notice && (
-          <p className="success-note">
-            <Check size={15} /> {notice}
+          <p className={notice.type === 'success' ? 'success-note' : 'profile-message error'} role={notice.type === 'error' ? 'alert' : 'status'}>
+            {notice.type === 'success' && <Check size={15} />} {notice.message}
           </p>
         )}
 

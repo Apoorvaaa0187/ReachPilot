@@ -15,13 +15,24 @@ const generateToken = (userId) => {
 // Register user
 const registerUser = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const body = req.body || {};
+    const name = String(body.name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = body.password;
 
-    if (!name || !email || !password) {
+    if (!name || !email || typeof password !== "string") {
       return res.status(400).json({
         success: false,
         message: "Please provide name, email and password."
       });
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ success: false, message: "Please provide a valid email address." });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      return res.status(503).json({ success: false, message: "Authentication is not configured on this server." });
     }
 
     if (password.length < 6) {
@@ -61,9 +72,12 @@ const registerUser = async (req, res) => {
       }
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: "User already exists." });
+    }
     return res.status(500).json({
       success: false,
-      message: error.message
+      message: "Account creation failed. Please try again."
     });
   }
 };
@@ -71,13 +85,23 @@ const registerUser = async (req, res) => {
 // Login user
 const loginUser = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const body = req.body || {};
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = body.password;
 
-    if (!email || !password) {
+    if (!email || typeof password !== "string") {
       return res.status(400).json({
         success: false,
         message: "Please provide email and password."
       });
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ success: false, message: "Please provide a valid email address." });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      return res.status(503).json({ success: false, message: "Authentication is not configured on this server." });
     }
 
     const user = await User.findOne({ email });
@@ -104,7 +128,7 @@ const loginUser = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: error.message
+      message: "Login failed. Please try again."
     });
   }
 };
