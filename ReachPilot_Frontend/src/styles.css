@@ -247,3 +247,38 @@
     flex-direction: column;
   }
 }
+
+.founder-trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 11px;
+  color: #64756a;
+}
+
+.founder-trust span {
+  padding: 5px 8px;
+  background: #eef2eb;
+  border-radius: 5px;
+}
+
+.founder-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.founder-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #354c40;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.founder-links a:hover {
+  text-decoration: underline;
+}

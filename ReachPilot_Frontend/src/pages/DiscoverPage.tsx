@@ -26,6 +26,42 @@ export default function DiscoverPage({
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [ranked, setRanked] = useState(false);
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState('');
+
+  const handleFounderImport = async () => {
+    if (!csvFile) {
+      notify('Please select a CSV file first.');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', csvFile);
+
+    setImporting(true);
+    setImportResult('');
+
+    try {
+      const result = await apiRequest('/founders/import', {
+        method: 'POST',
+        body: formData
+      });
+
+      const summary = result.summary;
+
+      setImportResult(
+        `Imported: ${summary.imported} | Duplicates: ${summary.duplicates} | Invalid: ${summary.invalid}`
+      );
+
+      notify('Founder CSV import completed.');
+      setCsvFile(null);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'CSV import failed.');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   useEffect(() => {
     const loadMatches = async () => {
@@ -48,6 +84,13 @@ export default function DiscoverPage({
             city: f.location || f.city || 'India',
             bio: f.description || f.bio || 'Building an innovative startup.',
             tags: [...(f.skills || []), ...(f.interests || [])],
+            email: f.email || '',
+            emailStatus: f.emailStatus || 'unknown',
+            linkedinUrl: f.linkedinUrl || '',
+            website: f.website || '',
+            source: f.source || '',
+            sourceUrl: f.sourceUrl || '',
+            sourceType: f.sourceType || 'demo',
             id: f._id
           } as Founder;
 
@@ -116,6 +159,13 @@ export default function DiscoverPage({
                     city: f.location || f.city || 'India',
                     bio: f.description || f.bio || 'Building an innovative startup.',
                     tags: [...(f.skills || []), ...(f.interests || [])],
+                    email: f.email || '',
+                    emailStatus: f.emailStatus || 'unknown',
+                    linkedinUrl: f.linkedinUrl || '',
+                    website: f.website || '',
+                    source: f.source || '',
+                    sourceUrl: f.sourceUrl || '',
+                    sourceType: f.sourceType || 'demo',
                     id: f._id
                   } as Founder,
                   score: item.score ?? item.matchScore ?? 0,
@@ -135,6 +185,28 @@ export default function DiscoverPage({
         >
           <Sparkles size={15} /> Refresh my matches
         </Button>
+      </div>
+
+      <div className="inline-alert">
+        <div>
+          <strong>Import founder database</strong>
+          <p>Upload sourced founder profiles using the ReachPilot CSV format.</p>
+        </div>
+
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          onChange={e => setCsvFile(e.target.files?.[0] || null)}
+        />
+
+        <Button
+          onClick={handleFounderImport}
+          disabled={!csvFile || importing}
+        >
+          {importing ? 'Importing...' : 'Import CSV'}
+        </Button>
+
+        {importResult && <p>{importResult}</p>}
       </div>
 
       <div className="search-row">

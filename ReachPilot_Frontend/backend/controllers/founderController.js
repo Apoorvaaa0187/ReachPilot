@@ -76,91 +76,162 @@ const getMatches = async (req, res) => {
       ])
     );
 
-    const userExperience = toArray(profile.experience);
+    const userExperience = toArray(
+      (profile.experience || []).flatMap(e => [
+        e.company,
+        e.role,
+        e.description
+      ])
+    );
+
+const industryRelevance = {
+  "e commerce": [
+    "frontend development",
+    "full stack development",
+    "web development",
+    "software development",
+    "product development"
+  ],
+  "fintech": [
+    "backend development",
+    "full stack development",
+    "software development",
+    "database management"
+  ],
+  "saas": [
+    "frontend development",
+    "full stack development",
+    "backend development",
+    "software development"
+  ]
+};
 
     const matches = founders.map(founder => {
       const founderSkills = toArray(founder.skills);
       const founderInterests = toArray(founder.interests);
-      const founderIndustry = normalize(founder.industry);
-      const founderDescription = normalize(founder.description);
-      const founderRole = normalize(founder.designation);
+      const founderText = normalize([
+        founder.startupName,
+        founder.designation,
+        founder.industry,
+        founder.description
+      ].join(" "));
 
-      const matchedSkills = getOverlap(userSkills, founderSkills);
+      const industry = normalize(founder.industry);
 
-      const matchedInterests = getOverlap(
-        userInterests,
-        [...founderInterests, founderIndustry]
+      const industryMatches = userInterests.filter(interest =>
+        (industryRelevance[industry] || []).some(
+          relevantInterest => isRelated(interest, relevantInterest)
+        )
+      );
+
+      // Only count skills explicitly mentioned in founder data.
+      const matchedSkills = userSkills.filter(skill =>
+        founderSkills.some(founderSkill =>
+          isRelated(skill, founderSkill)
+        ) ||
+        (skill.length >= 4 && founderText.includes(skill))
+      );
+
+      // Compare interests with the founder's documented business context.
+      const matchedInterests = userInterests.filter(interest =>
+        founderInterests.some(founderInterest =>
+          isRelated(interest, founderInterest)
+        ) ||
+        (interest.length >= 4 && founderText.includes(interest))
       );
 
       const matchedEducation = userEducation.filter(education =>
-        [founderIndustry, founderDescription, founderRole]
-          .some(value => isRelated(education, value))
+        education.length >= 4 &&
+        founderText.includes(education)
       );
 
       const matchedExperience = userExperience.filter(experience =>
-        [founderIndustry, founderDescription, founderRole]
-          .some(value => isRelated(experience, value))
+        experience.length >= 4 &&
+        founderText.includes(experience)
       );
 
-      const skillScore = founderSkills.length
-        ? (matchedSkills.length / founderSkills.length) * 50
-        : 0;
+      const dimensions = [];
 
-      const interestScore = (founderInterests.length || founderIndustry)
-        ? (
-            matchedInterests.length /
-            (founderInterests.length + (founderIndustry ? 1 : 0))
-          ) * 25
-        : 0;
+      if (userSkills.length && (founderSkills.length || founderText)) {
+        dimensions.push({
+          weight: 50,
+          score: matchedSkills.length / userSkills.length
+        });
+      }
 
-      const educationScore = founderIndustry
-        ? (matchedEducation.length > 0 ? 15 : 0)
-        : 0;
+      if (userInterests.length && (founderInterests.length || founderText)) {
+        dimensions.push({
+          weight: 25,
+          score: matchedInterests.length / userInterests.length
+        });
+      }
 
-      const experienceScore = founderIndustry
-        ? (matchedExperience.length > 0 ? 10 : 0)
-        : 0;
+      if (userEducation.length && founderText) {
+        dimensions.push({
+          weight: 15,
+          score: matchedEducation.length / userEducation.length
+        });
+      }
 
-      const availableWeight =
-        (founderSkills.length ? 50 : 0) +
-        (founderInterests.length || founderIndustry ? 25 : 0) +
-        (founderIndustry ? 15 : 0) +
-        (founderIndustry ? 10 : 0);
-
-      const rawScore =
-        skillScore +
-        interestScore +
-        educationScore +
-        experienceScore;
+      if (userExperience.length && founderText) {
+        dimensions.push({
+          weight: 10,
+          score: matchedExperience.length / userExperience.length
+        });
+      }
+// Industry-context relevance is an inferred signal,
+// not proof of the founder's personal technical skills.
+if (industryMatches.length > 0) {
+  dimensions.push({
+    weight: 15,
+    score: Math.min(
+      industryMatches.length / Math.max(userInterests.length, 1),
+      1
+    )
+  });
+}
+      const availableWeight = dimensions.reduce(
+        (total, item) => total + item.weight,
+        0
+      );
 
       const score = availableWeight
-        ? Math.round((rawScore / availableWeight) * 100)
+        ? Math.round(
+            dimensions.reduce(
+              (total, item) => total + item.score * item.weight,
+              0
+            ) / availableWeight * 100
+          )
         : 0;
 
       const reasons = [];
 
       if (matchedSkills.length) {
-        reasons.push(
-          `Skill overlap: ${matchedSkills.join(", ")}`
-        );
+        reasons.push(`Documented skill overlap: ${matchedSkills.join(", ")}`);
       }
 
       if (matchedInterests.length) {
+        reasons.push(`Business interest overlap: ${matchedInterests.join(", ")}`);
+      }
+
+      if (industryMatches.length) {
         reasons.push(
-          `Relevant interests: ${matchedInterests.join(", ")}`
+          `Industry-context relevance (inferred): ${industryMatches.join(", ")}`
         );
       }
 
       if (matchedEducation.length) {
-        reasons.push("Your education has relevant keywords");
+        reasons.push(`Education keyword overlap: ${matchedEducation.join(", ")}`);
       }
 
       if (matchedExperience.length) {
-        reasons.push("Your experience has relevant keywords");
+        reasons.push(`Experience keyword overlap: ${matchedExperience.join(", ")}`);
       }
 
       if (!reasons.length) {
-        reasons.push("No strong profile overlap identified yet");
+        reasons.push(
+          "Insufficient documented overlap. More founder or company information is needed."
+        );
       }
 
       return {
@@ -168,7 +239,11 @@ const getMatches = async (req, res) => {
         score,
         matchedSkills,
         matchedInterests,
-        reasons
+        industryMatches,
+        matchedEducation,
+        matchedExperience,
+        reasons,
+        matchDataAvailable: availableWeight > 0
       };
     });
 
@@ -178,7 +253,10 @@ const getMatches = async (req, res) => {
       success: true,
       matches
     });
+
   } catch (error) {
+    console.error("Founder matching error:", error);
+
     res.status(500).json({
       success: false,
       message: error.message

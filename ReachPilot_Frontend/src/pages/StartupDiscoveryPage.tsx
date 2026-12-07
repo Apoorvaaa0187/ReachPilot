@@ -1,6 +1,9 @@
 
 import { useEffect, useState } from "react";
-import { Search, Building2, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Search, Building2, ExternalLink,
+  ChevronLeft, ChevronRight, Users
+} from "lucide-react";
 import { apiRequest } from "../api";
 
 type Startup = {
@@ -15,6 +18,24 @@ type Startup = {
   stages?: string[];
   ideaBrief?: string;
   source?: string;
+};
+
+type FounderResult = {
+  _id: string;
+  founderName: string;
+  designation?: string;
+  linkedinUrl?: string;
+  email?: string;
+  emailStatus?: string;
+  source?: string;
+  sourceUrl?: string;
+};
+
+type FounderLookup = {
+  loading: boolean;
+  founders: FounderResult[];
+  searched: boolean;
+  error?: string;
 };
 
 type Filters = {
@@ -47,6 +68,8 @@ export default function StartupDiscoveryPage({
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [founderLookups, setFounderLookups] =
+    useState<Record<string, FounderLookup>>({});
 
   useEffect(() => {
     apiRequest("/startups/filters")
@@ -90,11 +113,44 @@ export default function StartupDiscoveryPage({
     };
 
     loadStartups();
-
     return () => {
       active = false;
     };
   }, [query, state, industry, sector, stage, page]);
+
+  const findFounders = async (startupId: string) => {
+    setFounderLookups(previous => ({
+      ...previous,
+      [startupId]: {
+        loading: true,
+        founders: [],
+        searched: false
+      }
+    }));
+
+    try {
+      const result = await apiRequest(`/startups/${startupId}/founders`);
+
+      setFounderLookups(previous => ({
+        ...previous,
+        [startupId]: {
+          loading: false,
+          founders: result.founders || [],
+          searched: true
+        }
+      }));
+    } catch (error) {
+      setFounderLookups(previous => ({
+        ...previous,
+        [startupId]: {
+          loading: false,
+          founders: [],
+          searched: false,
+          error: error instanceof Error ? error.message : "Founder lookup failed"
+        }
+      }));
+    }
+  };
 
   const resetFilters = () => {
     setQuery("");
@@ -180,46 +236,96 @@ export default function StartupDiscoveryPage({
       ) : (
         <>
           <div className="startup-grid">
-            {startups.map(startup => (
-              <article className="startup-card" key={startup._id}>
-                <div className="startup-card-top">
-                  <div className="startup-icon"><Building2 size={20} /></div>
-                  <span className="startup-stage">
-                    {startup.stages?.[0] || "Stage not listed"}
-                  </span>
-                </div>
+            {startups.map(startup => {
+              const lookup = founderLookups[startup._id];
 
-                <h3>{startup.startupName}</h3>
+              return (
+                <article className="startup-card" key={startup._id}>
+                  <div className="startup-card-top">
+                    <div className="startup-icon"><Building2 size={20} /></div>
+                    <span className="startup-stage">
+                      {startup.stages?.[0] || "Stage not listed"}
+                    </span>
+                  </div>
 
-                <p className="startup-location">
-                  {startup.city || "India"}{startup.state ? `, ${startup.state}` : ""}
-                </p>
+                  <h3>{startup.startupName}</h3>
 
-                <p className="startup-description">
-                  {startup.ideaBrief || "No company description available in the dataset."}
-                </p>
+                  <p className="startup-location">
+                    {startup.city || "India"}{startup.state ? `, ${startup.state}` : ""}
+                  </p>
 
-                <div className="startup-tags">
-                  {[...(startup.industries || []), ...(startup.sectors || [])]
-                    .slice(0, 3)
-                    .map(tag => <span key={tag}>{tag}</span>)}
-                </div>
+                  <p className="startup-description">
+                    {startup.ideaBrief || "No company description available in the dataset."}
+                  </p>
 
-                <div className="startup-card-footer">
-                  {startup.website ? (
-                    <a href={startup.website} target="_blank" rel="noreferrer">
-                      Website <ExternalLink size={13} />
-                    </a>
-                  ) : <span className="startup-no-link">Website unavailable</span>}
+                  <div className="startup-tags">
+                    {[...(startup.industries || []), ...(startup.sectors || [])]
+                      .slice(0, 3)
+                      .map(tag => <span key={tag}>{tag}</span>)}
+                  </div>
 
-                  {startup.detailUrl && (
-                    <a href={startup.detailUrl} target="_blank" rel="noreferrer">
-                      Source <ExternalLink size={13} />
-                    </a>
+                  <div className="startup-card-footer">
+                    {startup.website ? (
+                      <a href={startup.website} target="_blank" rel="noreferrer">
+                        Website <ExternalLink size={13} />
+                      </a>
+                    ) : <span className="startup-no-link">Website unavailable</span>}
+
+                    {startup.detailUrl && (
+                      <a href={startup.detailUrl} target="_blank" rel="noreferrer">
+                        Source <ExternalLink size={13} />
+                      </a>
+                    )}
+                  </div>
+
+                  <button
+                    className="startup-reset"
+                    onClick={() => findFounders(startup._id)}
+                    disabled={lookup?.loading}
+                  >
+                    <Users size={15} />
+                    {lookup?.loading ? "Finding founders..." : "Find Founders"}
+                  </button>
+
+                  {lookup?.error && (
+                    <p className="empty-state">{lookup.error}</p>
                   )}
-                </div>
-              </article>
-            ))}
+
+                  {lookup?.searched && (
+                    <div className="startup-founder-results">
+                      {lookup.founders.length === 0 ? (
+                        <p className="empty-state">
+                          No founder profiles found for this startup yet.
+                        </p>
+                      ) : (
+                        lookup.founders.map(founder => (
+                          <div key={founder._id} className="startup-founder">
+                            <strong>{founder.founderName}</strong>
+                            <p>{founder.designation || "Founder"}</p>
+
+                            {founder.linkedinUrl && (
+                              <a href={founder.linkedinUrl} target="_blank" rel="noreferrer">
+                                LinkedIn <ExternalLink size={13} />
+                              </a>
+                            )}
+
+                            {founder.email && founder.emailStatus === "verified" && (
+                              <p>{founder.email} · Verified</p>
+                            )}
+
+                            {founder.sourceUrl && (
+                              <a href={founder.sourceUrl} target="_blank" rel="noreferrer">
+                                Profile source <ExternalLink size={13} />
+                              </a>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
 
           <div className="startup-pagination">
@@ -228,19 +334,13 @@ export default function StartupDiscoveryPage({
             </span>
 
             <div>
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage(p => p - 1)}
-              >
+              <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
                 <ChevronLeft size={16} /> Previous
               </button>
 
               <strong>{page} / {totalPages || 1}</strong>
 
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage(p => p + 1)}
-              >
+              <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
                 Next <ChevronRight size={16} />
               </button>
             </div>
