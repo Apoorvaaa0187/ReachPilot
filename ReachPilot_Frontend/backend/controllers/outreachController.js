@@ -119,8 +119,37 @@ const updateOutreach = async (req, res) => {
   }
 };
 
+// Delete an outreach record owned by the authenticated user
+const deleteOutreach = async (req, res) => {
+  try {
+    const outreach = await Outreach.findOneAndDelete({
+      _id: req.params.id,
+      user: req.user._id
+    });
+
+    if (!outreach) {
+      return res.status(404).json({
+        success: false,
+        message: "Outreach record not found."
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Outreach record deleted."
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
 module.exports = {
   generateEmail,
   getOutreach,
-  updateOutreach
+  updateOutreach,
+  deleteOutreach
 };
+
